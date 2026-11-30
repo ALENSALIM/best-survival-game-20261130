@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hearthlight Hollow — a survival game</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #11141b; font-family: Georgia, 'Times New Roman', serif; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #hud { position: fixed; inset: 0; pointer-events: none; color: #f4ead2; text-shadow: 0 1px 3px rgba(0,0,0,0.8); z-index: 5; }
+  .panel { background: rgba(16, 20, 14, 0.55); border: 1px solid rgba(244,234,210,0.35); border-radius: 10px; padding: 8px 12px; backdrop-filter: blur(2px); }
+  #topleft { position: absolute; top: 12px; left: 12px; width: 250px; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; }
+  .bar-icon { width: 20px; text-align: center; font-size: 15px; }
+  .bar { flex: 1; height: 14px; background: rgba(0,0,0,0.55); border: 1px solid rgba(244,234,210,0.5); border-radius: 7px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 6px; transition: none; }
+  #hp-fill { background: linear-gradient(90deg, #c0392b, #e74c3c); width: 100%; }
+  #hunger-fill { background: linear-gradient(90deg, #d35400, #f39c12); width: 100%; }
+  #cold-fill { background: linear-gradient(90deg, #2980b9, #aed6f1); width: 0%; }
+  .bar-num { width: 28px; text-align: right; font-size: 13px; font-weight: bold; }
+  #cold-wrap { display: none; }
+  #topcenter { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); text-align: center; }
+  #day-label { font-size: 20px; font-weight: bold; letter-spacing: 3px; }
+  #dial { position: relative; width: 64px; height: 64px; margin: 4px auto 0; border: 2px solid rgba(244,234,210,0.6); border-radius: 50%; background: rgba(16,20,14,0.45); }
+  #dial-sun, #dial-moon { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; }
+  #dial-sun { background: #ffdf6b; box-shadow: 0 0 10px 3px rgba(255,223,107,0.7); }
+  #dial-moon { background: #e8ecff; box-shadow: 0 0 8px 2px rgba(232,236,255,0.6); }
+  #dial.night #dial-sun { opacity: 0.25; box-shadow: none; }
+  #topright { position: absolute; top: 12px; right: 12px; text-align: right; font-size: 14px; letter-spacing: 1px; }
+  #topright .big { font-size: 17px; font-weight: bold; }
+  #message { position: absolute; top: 142px; left: 50%; transform: translateX(-50%); font-size: 22px; font-weight: bold; letter-spacing: 2px; color: #ffe9a8; text-align: center; transition: opacity 0.4s; white-space: nowrap; }
+  #hotbar { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; pointer-events: none; }
+  .slot { width: 64px; height: 56px; background: rgba(16,20,14,0.6); border: 2px solid rgba(244,234,210,0.35); border-radius: 8px; text-align: center; padding-top: 4px; }
+  .slot.selected { border-color: #ffe9a8; box-shadow: 0 0 10px rgba(255,233,168,0.6); background: rgba(60,50,20,0.7); }
+  .slot.empty { opacity: 0.55; }
+  .slot .icon { font-size: 19px; line-height: 1; }
+  .slot .label { font-size: 9px; letter-spacing: 1px; margin-top: 2px; }
+  .slot .count { font-size: 15px; font-weight: bold; }
+  .slot .key { font-size: 9px; opacity: 0.7; }
+  #corner-btns { position: absolute; bottom: 12px; right: 12px; display: flex; gap: 8px; pointer-events: auto; }
+  .hud-btn { font-family: inherit; font-size: 13px; letter-spacing: 1px; color: #f4ead2; background: rgba(16,20,14,0.65); border: 1px solid rgba(244,234,210,0.5); border-radius: 8px; padding: 9px 12px; cursor: pointer; }
+  .hud-btn:hover { background: rgba(60,50,20,0.8); }
+  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 10; background: rgba(8,10,20,0.55); color: #f4ead2; text-shadow: 0 1px 4px rgba(0,0,0,0.9); }
+  .card { background: rgba(20,26,18,0.92); border: 1px solid rgba(244,234,210,0.4); border-radius: 14px; padding: 26px 34px; max-width: 620px; text-align: center; }
+  .card h1 { margin: 0 0 4px; font-size: 44px; letter-spacing: 4px; color: #ffe9a8; }
+  .card h2 { margin: 0 0 10px; font-size: 15px; font-weight: normal; letter-spacing: 2px; color: #cfe3b8; }
+  .card p { font-size: 15px; line-height: 1.5; margin: 8px 0; }
+  .controls { text-align: left; display: inline-block; margin: 10px auto; font-size: 14px; line-height: 1.85; }
+  .controls b { color: #ffe9a8; }
+  .big-btn { font-family: inherit; font-size: 19px; letter-spacing: 2px; color: #1c1408; background: #ffe9a8; border: none; border-radius: 10px; padding: 12px 34px; cursor: pointer; margin-top: 12px; }
+  .big-btn:hover { background: #fff3c8; }
+  #build-list { display: flex; flex-direction: column; gap: 8px; margin: 14px 0; }
+  .build-option { font-family: inherit; text-align: left; color: #f4ead2; background: rgba(244,234,210,0.08); border: 1px solid rgba(244,234,210,0.4); border-radius: 8px; padding: 10px 14px; cursor: pointer; }
+  .build-option:hover:not(:disabled) { background: rgba(255,233,168,0.18); }
+  .build-option:disabled { opacity: 0.45; cursor: not-allowed; }
+  .build-name { font-weight: bold; letter-spacing: 1px; }
+  .build-cost { float: right; color: #ffe9a8; font-weight: bold; }
+  .build-blurb { display: block; font-size: 13px; opacity: 0.85; margin-top: 3px; }
+  #gameover-screen .card h1 { color: #e74c3c; font-size: 38px; }
+  #gameover-stats { font-size: 16px; letter-spacing: 1px; color: #ffe9a8; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Hearthlight Hollow: a survival game. Gather wood, stone, berries and fibre by day, build a campfire before dark, and survive the Gloomhounds at night."></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div id="hud">
+  <div id="topleft" class="panel">
+    <div class="bar-row"><span class="bar-icon">♥</span><div class="bar"><div class="bar-fill" id="hp-fill"></div></div><span class="bar-num" id="hp-num">100</span></div>
+    <div class="bar-row"><span class="bar-icon">●</span><div class="bar"><div class="bar-fill" id="hunger-fill"></div></div><span class="bar-num" id="hunger-num">100</span></div>
+    <div class="bar-row" id="cold-wrap"><span class="bar-icon">❄</span><div class="bar"><div class="bar-fill" id="cold-fill"></div></div><span class="bar-num">COLD</span></div>
+  </div>
+  <div id="topcenter" class="panel">
+    <div id="day-label">DAY 1</div>
+    <div id="dial"><div id="dial-sun"></div><div id="dial-moon"></div></div>
+  </div>
+  <div id="topright" class="panel">
+    <div class="big">WOLVES <span id="wolves-count">0</span></div>
+    <div>BUILT <span id="built-count">0</span></div>
+  </div>
+  <div id="message"></div>
+  <div id="hotbar">
+    <div class="slot"><div class="icon">🪵</div><div class="label">WOOD</div><div class="count">0</div><div class="key">1</div></div>
+    <div class="slot"><div class="icon">🪨</div><div class="label">STONE</div><div class="count">0</div><div class="key">2</div></div>
+    <div class="slot"><div class="icon">🫐</div><div class="label">BERRIES</div><div class="count">0</div><div class="key">3</div></div>
+    <div class="slot"><div class="icon">🌿</div><div class="label">FIBRE</div><div class="count">0</div><div class="key">4</div></div>
+    <div class="slot"><div class="icon">🔥</div><div class="label">TORCH</div><div class="count">0</div><div class="key">5</div></div>
+    <div class="slot"><div class="icon">🍄</div><div class="label">MUSHROOM</div><div class="count">0</div><div class="key">6</div></div>
+  </div>
+  <div id="corner-btns">
+    <button class="hud-btn" id="build-btn">BUILD (B)</button>
+    <button class="hud-btn" id="mute-btn">SOUND ON</button>
+  </div>
+</div>
+
+<div class="overlay" id="title-screen">
+  <div class="card">
+    <h1>HEARTHLIGHT HOLLOW</h1>
+    <h2>A SURVIVAL GAME IN MOSSFEN HOLLOW</h2>
+    <p>Stranded in a misty valley at the edge of a dying forest, the wayfinder Wren must gather by day, build a campfire before dark, and survive the cold nights when the Gloomhounds come out of the treeline.</p>
+    <div class="controls">
+      <b>A / D</b> or <b>← / →</b> walk &nbsp;·&nbsp; <b>Shift</b> run &nbsp;·&nbsp; <b>Space / W</b> jump<br>
+      <b>E</b> gather / chop &nbsp;·&nbsp; click a tree, bush, boulder or log<br>
+      <b>Q</b> eat the selected food &nbsp;·&nbsp; <b>1–6</b> choose a hotbar slot<br>
+      <b>B</b> build menu (campfire, lean-to, torch, hatchet) &nbsp;·&nbsp; <b>1–4</b> pick<br>
+      <b>F</b> swing torch / hatchet &nbsp;·&nbsp; <b>T</b> plant a torch<br>
+      <b>E</b> under the lean-to at night — sleep until dawn<br>
+      <b>P</b> pause &nbsp;·&nbsp; <b>M</b> mute &nbsp;·&nbsp; <b>R</b> restart after the Hollow claims you<br>
+      Mushrooms cook at a campfire (+45 hunger). Berries restore +25.
+    </div>
+    <br>
+    <button class="big-btn" id="start-btn">ENTER THE HOLLOW</button>
+  </div>
+</div>
+
+<div class="overlay" id="build-menu">
+  <div class="card">
+    <h1 style="font-size:28px">BUILD</h1>
+    <p>What will Wren raise before dark?</p>
+    <div id="build-list"></div>
+    <button class="big-btn" id="close-build-btn">CLOSE (Esc)</button>
+  </div>
+</div>
+
+<div class="overlay" id="pause-screen">
+  <div class="card">
+    <h1 style="font-size:32px">PAUSED</h1>
+    <p>The valley waits. Press <b>P</b> to keep walking.</p>
+  </div>
+</div>
+
+<div class="overlay" id="gameover-screen">
+  <div class="card">
+    <h1>THE HOLLOW CLAIMS YOU</h1>
+    <p id="gameover-stats"></p>
+    <p>The mist closes over Mossfen Hollow… but a wayfinder always tries again.</p>
+    <button class="big-btn" id="rematch-btn">TRY AGAIN (R)</button>
+  </div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
